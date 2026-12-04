@@ -56,3 +56,38 @@ test('법령 검색 → 정확한 이름 일치 → 본문 조회', async () => 
   assert.equal(calls[1][1].MST, '7');
   assert.equal(norm('장애인ㆍ노인'), norm('장애인·노인'));
 });
+
+test('원문 숫자 표기(1천300) 인식', async () => {
+  const { korNum } = await import('../lib/law.js');
+  assert.equal(korNum('200퍼센트 이상 1천300퍼센트 이하'), '200퍼센트 이상 1300퍼센트 이하');
+  assert.equal(korNum('1천 제곱미터'), '1000 제곱미터');
+  assert.equal(checkExpect('9. 일반상업지역 : 200퍼센트 이상 1천300퍼센트 이하', [/일반상업지역\s*:?\s*200퍼센트 이상 1300퍼센트 이하/]).ok, true);
+  assert.equal(checkExpect('연면적이 1천 제곱미터를 넘는 것', ['1천 제곱미터']).ok, true);
+});
+
+test('법령 제명 변경 대비: 새 이름 → 옛 이름 순서로 찾기, 조문 제목으로 번호 보정', async () => {
+  const client = new LawClient({ oc: 'x', fixtures: (ep, params) => {
+    if (ep === 'lawSearch.do') return params.query === '옛 법' ? { LawSearch: { law: [{ 법령명한글: '옛 법', 법령일련번호: '3' }] } } : { LawSearch: { law: [] } };
+    return { 법령: { 기본정보: { 법령명_한글: '옛 법', 시행일자: '20260101' }, 조문: { 조문단위: [
+      { 조문번호: '12', 조문여부: '조문', 조문제목: '다른 내용', 조문내용: 'x' },
+      { 조문번호: '15', 조문여부: '조문', 조문제목: '공급의무 비율 등', 조문내용: 'y' },
+    ] } } };
+  } });
+  const p = await client.getProvision(['새 법', '옛 법'], '제12조', /공급의무/);
+  assert.equal(p.found, true);
+  assert.equal(p.ref, '제15조');
+  assert.equal(p.moved, true);
+});
+
+test('조례 검색: 시·도 단위에서 구 조례와 이름만 비슷한 조례 제외', async () => {
+  const client = new LawClient({ oc: 'x', fixtures: () => ({ OrdinSearch: { law: [
+    { 자치법규명: '서울특별시 강동구 환경친화적 자동차 이용 활성화 지원 조례', 자치법규일련번호: '1' },
+    { 자치법규명: '서울특별시 중구 건축물관리 조례', 자치법규일련번호: '2' },
+    { 자치법규명: '서울특별시 중구 건축 조례', 자치법규일련번호: '3' },
+    { 자치법규명: '서울특별시 환경친화적 자동차 보급 조례', 자치법규일련번호: '4' },
+  ] } }) });
+  const ev = await client.findOrdinances('서울특별시', ['환경친화적 자동차']);
+  assert.deepEqual(ev.map((o) => o.mst), ['4']);
+  const b = await client.findOrdinances('서울특별시 중구', ['건축 조례']);
+  assert.deepEqual(b.map((o) => o.mst), ['3']);
+});

@@ -96,13 +96,14 @@ function renderTable(d) {
       <td class="item">${esc(it.item)}</td>
       <td class="law">${it.refs.map(refHtml).join('')}${ordHtml(it)}</td>
       <td class="result"><span class="st st-${esc(it.status)}">${esc(it.status)}</span><ul>${it.lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></td>
-      <td class="verify"><span class="vf vf-${it.verify.level}">${esc(it.verify.label)}</span>${it.refs.filter((r) => r.check && !r.check.ok).map((r) => `<div class="missing">${esc(r.ref)}: "${esc(r.check.missing.join(', '))}" 문구 없음</div>`).join('')}</td>
+      <td class="verify"><span class="vf vf-${it.verify.level}">${esc(it.verify.label)}</span>${it.refs.filter((r) => r.check && !r.check.ok).map((r) => `<div class="missing">${esc(r.ref)}: "${esc(r.check.missing.join(', '))}" 문구 없음</div>`).join('')}${it.refs.filter((r) => r.moved).map((r) => `<div class="missing">${esc(r.requestedRef)} → ${esc(r.ref)} 번호 확인</div>`).join('')}</td>
     </tr>`;
   }).join('');
 }
 
 function refHtml(r) {
-  const meta = r.found ? `시행 ${r.effectiveDate}` : (r.error ? '원문 조회 실패' : '원문에서 해당 조문을 찾지 못함');
+  let meta = r.found ? `시행 ${r.effectiveDate}` : (r.error ? `원문 조회 실패: ${r.error}` : '원문에서 해당 조문을 찾지 못함');
+  if (r.moved) meta += ` · 조문 번호 확인 필요 (규칙은 ${r.requestedRef} 기준, 현행 원문에서는 ${r.ref})`;
   const name = `${r.law} ${r.ref}${r.title ? ` (${r.title})` : ''}`;
   return `<div class="ref"><div class="ref-name">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(name)}</a>` : esc(name)}</div>
     <div class="ref-meta">${esc(meta)}</div>

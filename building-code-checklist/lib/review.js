@@ -49,13 +49,13 @@ export async function runReview({ address, input = {}, vworld, law }) {
   const { context, items } = evaluateAll(input, site);
 
   // 1) 법령 원문
-  const keyOf = (r) => `${r.law}|${r.ref}`;
+  const keyOf = (r) => `${[].concat(r.law).join('/')}|${r.ref}`;
   const uniq = [...new Map(items.flatMap((it) => it.refs).map((r) => [keyOf(r), r])).values()];
   const provisions = new Map();
   const lawErrors = new Set();
   await pool(uniq, 4, async (r) => {
     try {
-      provisions.set(keyOf(r), await law.getProvision(r.law, r.ref));
+      provisions.set(keyOf(r), await law.getProvision(r.law, r.ref, r.hint || null));
     } catch (e) {
       lawErrors.add(e.message);
       provisions.set(keyOf(r), { law: r.law, ref: r.ref, found: false, error: e.message, text: '' });
@@ -66,7 +66,7 @@ export async function runReview({ address, input = {}, vworld, law }) {
       const p = provisions.get(keyOf(r)) || {};
       const check = p.found ? checkExpect(p.text, r.expect || []) : null;
       return {
-        law: r.law, ref: r.ref, title: p.title || '', text: p.text || '', found: !!p.found,
+        law: p.law || [].concat(r.law)[0], ref: p.ref || r.ref, requestedRef: r.ref, moved: !!p.moved, title: p.title || '', text: p.text || '', found: !!p.found,
         effectiveDate: fmtDate(p.effectiveDate), link: p.link || '', error: p.error || '',
         check,
       };
@@ -136,7 +136,7 @@ export async function runReview({ address, input = {}, vworld, law }) {
 // 근거 조문 대조 상태: 원문 대조 완료 / 원문과 다를 수 있음 / 원문 미확인
 export function verifyStatus(refs) {
   if (!refs.length) return { level: 'none', label: '근거 없음' };
-  if (refs.some((r) => r.check && !r.check.ok)) return { level: 'warn', label: '원문과 다를 수 있음' };
+  if (refs.some((r) => (r.check && !r.check.ok) || r.moved)) return { level: 'warn', label: '원문과 다를 수 있음' };
   if (refs.some((r) => !r.found)) return { level: 'unknown', label: '원문 일부 미확인' };
   if (refs.some((r) => r.check?.ok)) return { level: 'ok', label: '핵심 수치 원문 대조됨' };
   return { level: 'text', label: '원문 확인됨 (판정은 AI 요약)' };

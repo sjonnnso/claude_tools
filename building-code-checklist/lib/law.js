@@ -152,14 +152,20 @@ export class LawClient {
   }
 
   // 법령명으로 현행 법령을 찾아 본문을 파싱해 돌려준다.
+  // name 은 법령명 하나 또는 [새 이름, 옛 이름, ...] 목록 (법령 제명이 바뀐 경우 대비)
   async getLaw(name) {
-    const ck = 'law:' + name;
+    const names = Array.isArray(name) ? name : [name];
+    const ck = 'law:' + names.join('|');
     if (this.mem.has(ck)) return this.mem.get(ck);
     const p = (async () => {
-      const list = await this.getJson('lawSearch.do', { target: 'law', query: name, display: '50' });
-      const items = walk(list, (o) => '법령명한글' in o && ('법령일련번호' in o || 'MST' in o));
-      const hit = items.find((o) => norm(o['법령명한글']) === norm(name));
-      if (!hit) throw new Error(`법령을 찾지 못했습니다: ${name}`);
+      let hit = null;
+      for (const nm of names) {
+        const list = await this.getJson('lawSearch.do', { target: 'law', query: nm, display: '50' });
+        const items = walk(list, (o) => '법령명한글' in o && ('법령일련번호' in o || 'MST' in o));
+        hit = items.find((o) => norm(o['법령명한글']) === norm(nm));
+        if (hit) break;
+      }
+      if (!hit) throw new Error(`법령을 찾지 못했습니다: ${names.join(' 또는 ')}`);
       const mst = hit['법령일련번호'] || hit['MST'];
       const body = await this.getJson('lawService.do', { target: 'law', MST: String(mst) });
       const parsed = parseLawBody(body);
@@ -174,21 +180,36 @@ export class LawClient {
   }
 
   // 조문 하나 또는 별표 하나를 가져온다.
-  async getProvision(lawName, ref) {
+  // hint(정규식): 조문 제목에 들어 있어야 할 말. 조문 번호가 바뀌어 제목이 다르면 제목으로 다시 찾는다.
+  async getProvision(lawName, ref, hint = null) {
     const law = await this.getLaw(lawName);
-    let item;
-    if (/별표/.test(ref)) {
+    const isTable = /별표/.test(ref);
+    const map = isTable ? law.tables : law.articles;
+    let key;
+    if (isTable) {
       const b = parseByeol(ref);
-      const key = b && (b.sub ? `별표 ${b.no}의${b.sub}` : `별표 ${b.no}`);
-      item = key && law.tables.get(key);
+      key = b && (b.sub ? `별표 ${b.no}의${b.sub}` : `별표 ${b.no}`);
     } else {
       const j = parseJo(ref);
-      const key = j && (j.sub ? `제${j.no}조의${j.sub}` : `제${j.no}조`);
-      item = key && law.articles.get(key);
+      key = j && (j.sub ? `제${j.no}조의${j.sub}` : `제${j.no}조`);
+    }
+    let item = key && map.get(key);
+    let actual = ref;
+    let moved = false;
+    if (hint && !(item && hint.test(item.title))) {
+      const found = [...map.entries()].find(([, v]) => hint.test(v.title));
+      if (found) {
+        [actual, item] = found;
+        moved = actual !== key;
+      } else if (item) {
+        moved = true; // 번호는 있으나 제목이 예상과 다름
+      }
     }
     return {
       law: law.name,
-      ref,
+      ref: actual,
+      requestedRef: ref,
+      moved,
       effectiveDate: law.effectiveDate,
       link: law.link,
       found: !!item,
@@ -208,7 +229,11 @@ export class LawClient {
         const name = o['자치법규명'];
         if (!norm(name).startsWith(norm(region))) continue; // 다른 지자체 제외
         if (!/조례$/.test(name.trim())) continue; // 시행규칙 등 제외
-        if (!norm(name).includes(norm(kw).replace(/조례$/, ''))) continue;
+        // 시·도 단위로 찾을 때 그 아래 시·군·구 조례(예: 서울특별시 강동구 …)는 제외
+        const rest = name.trim().slice(region.length).trim();
+        if (/^\S+[시군구]\s/.test(rest) && !/^\S+(특별시|광역시|특별자치시|특별자치도|도)\s/.test(rest)) continue;
+        const nk = norm(kw);
+        if (nk.endsWith('조례') ? !norm(name).endsWith(nk) : !norm(name).includes(nk)) continue;
         const mst = o['자치법규일련번호'] || o['자치법규ID'];
         if (seen.has(mst)) continue;
         seen.add(mst);
@@ -229,12 +254,21 @@ export class LawClient {
 }
 
 // 조문 원문에 기대한 문구가 있는지 확인 (규칙이 현행 원문과 맞는지 자동 대조)
+// 법령 원문의 "1천300", "1천" 같은 숫자 표기를 1300, 1000 으로 바꾼다.
+export function korNum(s) {
+  return String(s)
+    .replace(/(\d+)\s*만\s*(\d+)\s*천\s*(\d{3})?/g, (m, a, b, c) => String(Number(a) * 10000 + Number(b) * 1000 + Number(c || 0)))
+    .replace(/(\d+)\s*만(?![\d원])/g, (m, a) => String(Number(a) * 10000))
+    .replace(/(\d+)\s*천\s*(\d{3})/g, (m, a, b) => String(Number(a) * 1000 + Number(b)))
+    .replace(/(\d+)\s*천/g, (m, a) => String(Number(a) * 1000));
+}
+
 export function checkExpect(text, expect = []) {
   if (!expect.length) return null;
-  const t = String(text).replace(/\s+/g, ' ');
+  const t = korNum(String(text).replace(/\s+/g, ' '));
   const missing = expect.filter((e) => {
     if (e instanceof RegExp) return !e.test(t);
-    return !t.replace(/\s/g, '').includes(String(e).replace(/\s/g, ''));
+    return !t.replace(/\s/g, '').includes(korNum(e).replace(/\s/g, ''));
   });
   return { ok: missing.length === 0, missing: missing.map(String) };
 }
