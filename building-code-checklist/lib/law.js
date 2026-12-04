@@ -4,6 +4,7 @@
 // 받은 본문은 cache/ 폴더에 하루 동안 저장해 같은 법령을 반복 조회하지 않는다.
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 
 const BASE = 'https://www.law.go.kr/DRF';
 const DAY = 24 * 60 * 60 * 1000;
@@ -130,16 +131,17 @@ export class LawClient {
     if (!this.oc) throw new Error('LAW_OC 값이 .env 에 없습니다.');
     const url = new URL(`${BASE}/${endpoint}`);
     url.search = new URLSearchParams({ OC: this.oc, type: 'JSON', ...params }).toString();
-    const key = url.search.replace(/OC=[^&]*/, '');
+    const key = `${endpoint}?${url.search.replace(/OC=[^&]*&?/, '')}`;
     if (this.mem.has(key)) return this.mem.get(key);
-    const file = this.cacheDir && path.join(this.cacheDir, Buffer.from(key).toString('base64url').slice(0, 200) + '.json');
+    const file = this.cacheDir && path.join(this.cacheDir, crypto.createHash('sha256').update(key).digest('hex') + '.json');
     if (file && fs.existsSync(file) && Date.now() - fs.statSync(file).mtimeMs < DAY) {
       const j = JSON.parse(fs.readFileSync(file, 'utf8'));
       this.mem.set(key, j);
       return j;
     }
     const res = await this.fetch(url, { headers: { 'User-Agent': 'building-code-checklist/0.1' } });
-    const body = await res.text();
+    // 응답 안 링크에 들어 있는 인증값(OC)은 지워서 저장한다
+    const body = (await res.text()).split(this.oc).join('***');
     let json;
     try {
       json = JSON.parse(body);

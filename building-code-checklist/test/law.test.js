@@ -91,3 +91,19 @@ test('조례 검색: 시·도 단위에서 구 조례와 이름만 비슷한 조
   const b = await client.findOrdinances('서울특별시 중구', ['건축 조례']);
   assert.deepEqual(b.map((o) => o.mst), ['3']);
 });
+
+test('디스크 캐시: 긴 법령명끼리 파일이 겹치지 않고, 인증값은 저장하지 않음', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lawcache-'));
+  const fake = async (url) => ({ text: async () => JSON.stringify({ q: new URL(url).searchParams.get('query'), link: `/DRF/x?OC=secretoc` }) });
+  const c1 = new LawClient({ oc: 'secretoc', cacheDir: dir, fetchImpl: fake });
+  const a = '환경친화적 자동차의 개발 및 보급 촉진에 관한 법률';
+  await c1.getJson('lawSearch.do', { target: 'law', query: a, display: '50' });
+  await c1.getJson('lawSearch.do', { target: 'law', query: a + ' 시행령', display: '50' });
+  const c2 = new LawClient({ oc: 'secretoc', cacheDir: dir, fetchImpl: async () => { throw new Error('캐시를 써야 함'); } });
+  assert.equal((await c2.getJson('lawSearch.do', { target: 'law', query: a, display: '50' })).q, a);
+  assert.equal((await c2.getJson('lawSearch.do', { target: 'law', query: a + ' 시행령', display: '50' })).q, a + ' 시행령');
+  for (const f of fs.readdirSync(dir)) assert.ok(!fs.readFileSync(path.join(dir, f), 'utf8').includes('secretoc'));
+});
