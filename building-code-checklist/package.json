@@ -1,0 +1,13 @@
+{
+  "name": "building-code-checklist",
+  "version": "0.1.0",
+  "description": "대지 주소와 용도로 건축 법규 검토 체크리스트를 만드는 로컬 웹앱",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node server.js",
+    "mock": "node server.js --mock",
+    "test": "node --test"
+  }
+}

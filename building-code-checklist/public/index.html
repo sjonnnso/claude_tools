@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>건축 법규 검토 체크리스트</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>건축 법규 검토 체크리스트</h1>
+  <span id="mode" class="badge"></span>
+</header>
+
+<main>
+  <form id="form" class="panel">
+    <section>
+      <h2>대지와 용도</h2>
+      <label class="wide">대지 주소 <span class="req">필수</span>
+        <input name="address" placeholder="예: 대구광역시 수성구 ○○로 123 또는 지번 주소" autocomplete="off">
+      </label>
+      <div class="row">
+        <label>용도 (건축법 시행령 별표 1) <span class="req">필수</span>
+          <select name="use" required></select>
+        </label>
+        <label>세부 용도
+          <select name="sub"></select>
+        </label>
+      </div>
+    </section>
+
+    <details class="more" open>
+      <summary>계획 규모 (입력할수록 판정이 구체적으로 나옵니다)</summary>
+      <div class="grid">
+        <label>연면적 (㎡)<input name="gfa" type="number" min="0" step="any"></label>
+        <label>해당 용도 바닥면적 합계 (㎡)<input name="useArea" type="number" min="0" step="any" placeholder="비우면 연면적"></label>
+        <label>지상 층수<input name="floorsAbove" type="number" min="0"></label>
+        <label>지하 층수<input name="floorsBelow" type="number" min="0" value="0"></label>
+        <label>가장 큰 층 바닥면적 (㎡)<input name="maxFloorArea" type="number" min="0" step="any"></label>
+        <label>건축물 높이 (m)<input name="height" type="number" min="0" step="any"></label>
+        <label>관람실·집회실 바닥면적 (㎡)<input name="assemblyArea" type="number" min="0" step="any"></label>
+        <label>관람석 수<input name="seats" type="number" min="0"></label>
+        <label>세대수 (공동주택)<input name="households" type="number" min="0"></label>
+        <label>굴착 깊이 (m)<input name="excavation" type="number" min="0" step="any"></label>
+      </div>
+      <div class="checks">
+        <label><input type="checkbox" name="fireproof" checked> 주요구조부 내화구조 또는 불연재료</label>
+        <label><input type="checkbox" name="isPublic"> 공공 건축물 (국가·지자체·공공기관 발주)</label>
+      </div>
+    </details>
+
+    <details class="more">
+      <summary>조회값 직접 입력 (자동 조회가 틀리거나 실패할 때)</summary>
+      <div class="grid">
+        <label>용도지역<select name="zone"><option value="">자동 조회값 사용</option></select></label>
+        <label>대지면적 (㎡)<input name="siteArea" type="number" min="0" step="any" placeholder="비우면 토지특성 면적"></label>
+      </div>
+    </details>
+
+    <div class="actions">
+      <button type="submit" id="run">체크리스트 만들기</button>
+      <span id="status" class="status"></span>
+    </div>
+  </form>
+
+  <section id="result" hidden>
+    <div class="notice" id="disclaimer"></div>
+    <div id="warnings"></div>
+    <div class="panel site" id="site"></div>
+    <div class="toolbar">
+      <div class="legend">
+        <span class="st st-해당">해당</span><span class="st st-조건부">조건부</span><span class="st st-확인필요">확인필요</span><span class="st st-해당없음">해당없음</span>
+        <span class="vf vf-ok">원문 대조됨</span><span class="vf vf-warn">원문과 다를 수 있음</span><span class="vf vf-unknown">원문 미확인</span>
+      </div>
+      <div>
+        <label class="inline"><input type="checkbox" id="hideNa"> 해당없음 숨기기</label>
+        <button type="button" id="xlsx">엑셀 다운로드</button>
+        <button type="button" id="print">인쇄</button>
+      </div>
+    </div>
+    <table class="sheet" id="sheet">
+      <thead><tr><th class="c-group">구분</th><th class="c-item">항목</th><th class="c-law">근거 조문 (현행 원문)</th><th class="c-result">검토 결과</th><th class="c-verify">원문 대조</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+</main>
+
+<footer>최종 판단은 전문가 검토 필요 · 법령 원문: 국가법령정보센터 Open API · 대지 정보: VWorld</footer>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+<script src="app.js" type="module"></script>
+</body>
+</html>
