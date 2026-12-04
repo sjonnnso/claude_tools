@@ -152,3 +152,5 @@ $('#xlsx').addEventListener('click', () => {
 });
 
 init();
+// 화면이 열려 있는 동안 서버에 신호를 보낸다 (아이콘으로 켠 서버는 신호가 15분 끊기면 꺼짐)
+setInterval(() => fetch('/api/ping').catch(() => {}), 60 * 1000);

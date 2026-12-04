@@ -1,0 +1,5 @@
+*.vbs binary
+*.ico binary
+*.png binary
+*.ps1 -text
+*.bat -text

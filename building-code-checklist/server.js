@@ -17,11 +17,15 @@ const DIR = path.dirname(fileURLToPath(import.meta.url));
 loadEnv(DIR);
 const MOCK = process.argv.includes('--mock') || process.env.MOCK === '1';
 const PORT = Number(process.env.PORT || 3000);
+// --app: 바탕화면 아이콘으로 켠 경우. 화면(앱 창)이 닫히고 15분 동안 요청이 없으면 서버가 저절로 꺼진다.
+const APP_MODE = process.argv.includes('--app');
+const IDLE_MS = 15 * 60 * 1000;
+let lastSeen = Date.now();
 
 const law = new LawClient({ oc: process.env.LAW_OC, cacheDir: MOCK ? null : path.join(DIR, 'cache'), fixtures: MOCK ? mockLaw : null });
 const vworld = new VWorldClient({ key: process.env.VWORLD_KEY, domain: process.env.VWORLD_DOMAIN, fixtures: MOCK ? mockVWorld : null });
 
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png' };
 
 function send(res, code, body, type = 'application/json; charset=utf-8') {
   res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
@@ -39,7 +43,9 @@ async function readBody(req) {
 
 export const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
+  lastSeen = Date.now();
   try {
+    if (url.pathname === '/api/ping') return send(res, 200, { ok: true });
     if (url.pathname === '/api/meta') {
       return send(res, 200, {
         mock: MOCK,
@@ -76,4 +82,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }
     console.log('  종료하려면 Ctrl + C\n');
   });
+  if (APP_MODE) {
+    setInterval(() => {
+      if (Date.now() - lastSeen > IDLE_MS) {
+        console.log('15분 동안 사용하지 않아 서버를 끕니다.');
+        process.exit(0);
+      }
+    }, 60 * 1000).unref();
+  }
 }
